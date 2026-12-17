@@ -2,19 +2,42 @@ mod day1;
 mod day2;
 mod day3;
 mod day4;
+mod day5;
+
 fn main() {
+    let args: Vec<_> = std::env::args().collect();
+    let default = 5;
+    let chosen_day = if args.len() >= 2
+        && let Ok(day) = args[1].parse()
+    {
+        day
+    } else {
+        default
+    };
+
     println!("Hello, world!");
-    // let inp = day1::parse_input();
-    // day1::part1(inp.clone());
-    // day1::part2(inp.clone());
-    // let inp = day2::parse_input();
-    // day2::part1(inp.clone());
-    // day2::part2(inp);
-    // let inp = day3::parse_input();
-    // let x = day3::part1(&inp);
-    // println!("{x}");
-    // day3::part2(&inp);
-    let inp = day4::parse_input();
-    day4::part1(&inp);
-    day4::part2(&inp);
+    if chosen_day == 1 {
+        let inp = day1::parse_input();
+        day1::part1(inp.clone());
+        day1::part2(inp.clone());
+    } else if chosen_day == 2 {
+        let inp = day2::parse_input();
+        day2::part1(inp.clone());
+        day2::part2(inp);
+    } else if chosen_day == 3 {
+        let inp = day3::parse_input();
+        let x = day3::part1(&inp);
+        println!("{x}");
+        day3::part2(&inp);
+    } else if chosen_day == 4 {
+        let inp = day4::parse_input();
+        day4::part1(&inp);
+        day4::part2(&inp);
+    } else if chosen_day == 5 {
+        let inp = day5::parse_input();
+        day5::part1(&inp);
+        day5::part2(&inp);
+    } else {
+        panic!("bad day")
+    }
 }
