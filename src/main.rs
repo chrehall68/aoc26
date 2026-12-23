@@ -45,7 +45,7 @@ fn main() {
         day6::part2(&inp);
     } else if chosen_day == 7 {
         let inp = day7::parse_input();
-        day7::part1(&inp);
+        day7::part12(&inp);
     } else {
         panic!("bad day")
     }
