@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     io::stdin,
 };
 
@@ -31,6 +31,7 @@ enum Dir {
 use Dir::*;
 const DIRS: [Dir; 4] = [UP, DOWN, LEFT, RIGHT];
 const DIR_TO_CLASS: [(Dir, &str); 4] = [(UP, UPS), (DOWN, DOWNS), (LEFT, LEFTS), (RIGHT, RIGHTS)];
+const DIR_TO_OPPOSITE: [(Dir, Dir); 4] = [(UP, DOWN), (DOWN, UP), (LEFT, RIGHT), (RIGHT, LEFT)];
 // dir: direction to look in when looking for things that need this dir
 const DIR_TO_INCREMENT: [(Dir, (i32, i32)); 4] = [
     (UP, (1, 0)),
@@ -38,19 +39,40 @@ const DIR_TO_INCREMENT: [(Dir, (i32, i32)); 4] = [
     (LEFT, (0, 1)),
     (RIGHT, (0, -1)),
 ];
+const CHAR_ASSIGNMENTS: [(char, Dir, Dir); 6] = [
+    ('|', UP, DOWN),
+    ('-', LEFT, RIGHT),
+    ('J', RIGHT, DOWN),
+    ('L', LEFT, DOWN),
+    ('7', RIGHT, UP),
+    ('F', LEFT, UP),
+];
+fn in_board(inp: &Input, r: i32, c: i32) -> bool {
+    r >= 0 && (r as usize) < inp.len() && c >= 0 && (c as usize) < inp[0].len()
+}
 fn cant_be_class(inp: &Input, r: i32, c: i32, char_class: &str) -> bool {
-    r < 0 || r as usize >= inp.len() || c < 0 || c as usize >= inp[0].len() || {
+    !in_board(inp, r, c) || {
         let c = inp[r as usize][c as usize];
         c == '#' || (REGULAR.contains(c) && !char_class.contains(c))
     }
 }
-fn is_class(inp: &Input, r: i32, c: i32, char_class: &str) -> bool {
-    r >= 0
-        && (r as usize) < inp.len()
-        && c >= 0
-        && (c as usize) < inp[0].len()
-        && char_class.contains(inp[r as usize][c as usize])
+fn is_undetermined(inp: &Input, r: i32, c: i32) -> bool {
+    in_board(inp, r, c) && inp[r as usize][c as usize] == '.'
 }
+fn is_class(inp: &Input, r: i32, c: i32, char_class: &str) -> bool {
+    in_board(inp, r, c) && char_class.contains(inp[r as usize][c as usize])
+}
+fn increment_by(inp: &Input, r: usize, c: usize, dir: Dir) -> Option<(usize, usize)> {
+    let dir_to_increment: HashMap<_, _> = DIR_TO_INCREMENT.into();
+    let (ri, ci) = *dir_to_increment.get(&dir).unwrap();
+    let (rp, cp) = (r as i32 + ri, c as i32 + ci);
+    if in_board(inp, rp, cp) {
+        Some((rp as usize, cp as usize))
+    } else {
+        None
+    }
+}
+
 fn place_char(inp: &Input, r: usize, c: usize) -> Option<char> {
     let mut to_place = None;
     let (r, c) = (r as i32, c as i32);
@@ -58,15 +80,7 @@ fn place_char(inp: &Input, r: usize, c: usize) -> Option<char> {
     // | is vertical
     let dir_to_class: HashMap<Dir, &str> = DIR_TO_CLASS.into_iter().collect();
     let dir_to_increment: HashMap<Dir, (i32, i32)> = DIR_TO_INCREMENT.into_iter().collect();
-    let char_assignments = vec![
-        ('|', UP, DOWN),
-        ('-', LEFT, RIGHT),
-        ('J', RIGHT, DOWN),
-        ('L', LEFT, DOWN),
-        ('7', RIGHT, UP),
-        ('F', LEFT, UP),
-    ];
-    for (ch, class1, class2) in char_assignments {
+    for (ch, class1, class2) in CHAR_ASSIGNMENTS {
         let missing_classes: Vec<_> = DIRS
             .into_iter()
             .filter(|&dir| dir != class1 && dir != class2)
@@ -88,8 +102,9 @@ fn place_char(inp: &Input, r: usize, c: usize) -> Option<char> {
     }
     to_place
 }
-pub fn part1(inp: &Input) {
-    let mut inp = inp.clone();
+
+// mutates in place
+fn propagate_constraints(inp: &mut Input) {
     let mut q = VecDeque::new();
     // "downs" contains characters that connect to the cell below
     // find initials
@@ -118,9 +133,10 @@ pub fn part1(inp: &Input) {
             }
         }
     }
+}
 
-    // output
-    for row in &inp {
+fn display_output(inp: &Input) {
+    for row in inp {
         let s: String = row.clone().into_iter().collect();
         println!("{s}");
     }
@@ -140,4 +156,116 @@ pub fn part1(inp: &Input) {
         }
     }
     println!("Total cost is {total}");
+}
+
+pub fn part1(inp: &Input) {
+    let mut inp = inp.clone();
+    propagate_constraints(&mut inp);
+    display_output(&inp);
+}
+
+// returns whether the board is good (contains no cycles smaller than the length
+// of the board)
+fn follow_path(inp: &Input, start_row: usize, start_col: usize) -> bool {
+    let mut used = HashSet::new();
+    let mut q = VecDeque::new();
+    q.push_back((start_row, start_col));
+    used.insert((start_row, start_col));
+    let mut num_frees = 0;
+    while let Some((r, c)) = q.pop_front() {
+        let needed_dirs = CHAR_ASSIGNMENTS
+            .into_iter()
+            .find(|&(ch, _, _)| ch == inp[r][c])
+            .unwrap();
+        let needed_dirs = [needed_dirs.1, needed_dirs.2];
+        for dir in needed_dirs {
+            let (rp, cp) = increment_by(inp, r, c, dir).unwrap();
+            if inp[rp][cp] == '.' {
+                num_frees += 1;
+            } else if !used.contains(&(rp, cp)) {
+                used.insert((rp, cp));
+                q.push_back((rp, cp));
+            }
+        }
+    }
+    assert!(num_frees == 0 || num_frees == 2);
+    num_frees == 2 || used.len() == inp[0].len() * inp.len()
+}
+
+pub fn part2(inp: &Input) {
+    // for every unresolved square in part1 result
+    // that's connected to a resolved square
+    // look at what we could possibly place
+    // if something that we place forms a cycle AND that cycle is not long enough
+    // meaning doesn't contain full board
+    // then we cannot place that piece
+    let mut inp = inp.clone();
+    propagate_constraints(&mut inp);
+    let dir_to_opposite: HashMap<_, _> = DIR_TO_OPPOSITE.into_iter().collect();
+    let mut changed = true;
+    while changed {
+        // not fully resolved
+        changed = false;
+        for r in 0..inp.len() {
+            for c in 0..inp[0].len() {
+                if REGULAR.contains(inp[r][c]) {
+                    // see if it's connected to an unresolved '.'
+                    // try fixing the first
+                    let source_dirs = CHAR_ASSIGNMENTS
+                        .into_iter()
+                        .find(|&(ch, _, _)| ch == inp[r][c])
+                        .unwrap();
+                    let source_dirs = [source_dirs.1, source_dirs.2];
+
+                    for source_needed_dir in source_dirs {
+                        let (dot_r, dot_c) = increment_by(&inp, r, c, source_needed_dir).unwrap();
+                        let dot_needed_dir = *dir_to_opposite.get(&source_needed_dir).unwrap();
+                        if inp[dot_r][dot_c] == '.' && !changed {
+                            // so now try resolving the dot
+                            let possibs: Vec<_> = CHAR_ASSIGNMENTS
+                                .into_iter()
+                                .filter(|&(_, d1, d2)| d1 == dot_needed_dir || d2 == dot_needed_dir)
+                                .collect();
+                            let mut valid_possibs = Vec::new();
+
+                            for (possib, d1, d2) in possibs.clone() {
+                                // placing this character may cause another . to become resolved
+                                let other_dir =
+                                    [d1, d2].into_iter().find(|&d| d != dot_needed_dir).unwrap();
+                                if let Some((other_r, other_c)) =
+                                    increment_by(&inp, dot_r, dot_c, other_dir)
+                                    && inp[other_r][other_c] == '.'
+                                {
+                                    // see if this resolves it, and make sure that
+                                    // it doesn't force an invalid cycle
+                                    inp[dot_r][dot_c] = possib;
+                                    if let Some(forced) = place_char(&inp, other_r, other_c) {
+                                        inp[other_r][other_c] = forced;
+                                        if follow_path(&inp, other_r, other_c) {
+                                            valid_possibs.push(possib);
+                                        }
+                                        // then restore
+                                        inp[other_r][other_c] = '.';
+                                    } else {
+                                        // doesn't force anything, so still a valid possibility
+                                        valid_possibs.push(possib);
+                                    }
+                                    // undo changes
+                                    inp[dot_r][dot_c] = '.';
+                                }
+                            }
+                            if valid_possibs.len() == 1 {
+                                changed = true;
+                                inp[dot_r][dot_c] = valid_possibs[0];
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        propagate_constraints(&mut inp);
+    }
+
+    display_output(&inp);
 }
