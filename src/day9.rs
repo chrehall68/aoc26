@@ -56,9 +56,6 @@ fn cant_be_class(inp: &Input, r: i32, c: i32, char_class: &str) -> bool {
         c == '#' || (REGULAR.contains(c) && !char_class.contains(c))
     }
 }
-fn is_undetermined(inp: &Input, r: i32, c: i32) -> bool {
-    in_board(inp, r, c) && inp[r as usize][c as usize] == '.'
-}
 fn is_class(inp: &Input, r: i32, c: i32, char_class: &str) -> bool {
     in_board(inp, r, c) && char_class.contains(inp[r as usize][c as usize])
 }
@@ -103,20 +100,25 @@ fn place_char(inp: &Input, r: usize, c: usize) -> Option<char> {
     to_place
 }
 
-// mutates in place
-fn propagate_constraints(inp: &mut Input) {
-    let mut q = VecDeque::new();
-    // "downs" contains characters that connect to the cell below
-    // find initials
-    for r in 0..inp.len() {
-        for c in 0..inp[r].len() {
-            if inp[r][c] == '.' {
-                if let Some(_) = place_char(&inp, r, c) {
-                    q.push_back((r, c));
+/// mutates `inp` in place
+fn propagate_constraints(inp: &mut Input, initials: Option<VecDeque<(usize, usize)>>) {
+    let mut q = if let Some(initial) = initials {
+        initial
+    } else {
+        let mut initials = VecDeque::new();
+        // find initials
+        for r in 0..inp.len() {
+            for c in 0..inp[r].len() {
+                if inp[r][c] == '.' {
+                    if let Some(_) = place_char(&inp, r, c) {
+                        initials.push_back((r, c));
+                    }
                 }
             }
         }
-    }
+        initials
+    };
+
     while let Some((r, c)) = q.pop_front() {
         if inp[r][c] == '.'
             && let Some(to_place) = place_char(&inp, r, c)
@@ -160,12 +162,14 @@ fn display_output(inp: &Input) {
 
 pub fn part1(inp: &Input) {
     let mut inp = inp.clone();
-    propagate_constraints(&mut inp);
+    propagate_constraints(&mut inp, None);
     display_output(&inp);
 }
 
-// returns whether the board is good (contains no cycles smaller than the length
-// of the board)
+// TODO: this could be made faster by storing extra information along with the board
+// sort of similar to dsu
+/// returns whether the board is good (contains no cycles smaller than the length
+/// of the board)
 fn follow_path(inp: &Input, start_row: usize, start_col: usize) -> bool {
     let mut used = HashSet::new();
     let mut q = VecDeque::new();
@@ -200,9 +204,10 @@ pub fn part2(inp: &Input) {
     // meaning doesn't contain full board
     // then we cannot place that piece
     let mut inp = inp.clone();
-    propagate_constraints(&mut inp);
+    propagate_constraints(&mut inp, None);
     let dir_to_opposite: HashMap<_, _> = DIR_TO_OPPOSITE.into_iter().collect();
     let mut changed = true;
+
     while changed {
         // not fully resolved
         changed = false;
@@ -210,7 +215,7 @@ pub fn part2(inp: &Input) {
             for c in 0..inp[0].len() {
                 if REGULAR.contains(inp[r][c]) {
                     // see if it's connected to an unresolved '.'
-                    // try fixing the first
+                    // because if it is, it fixes one of the .'s directions
                     let source_dirs = CHAR_ASSIGNMENTS
                         .into_iter()
                         .find(|&(ch, _, _)| ch == inp[r][c])
@@ -220,7 +225,7 @@ pub fn part2(inp: &Input) {
                     for source_needed_dir in source_dirs {
                         let (dot_r, dot_c) = increment_by(&inp, r, c, source_needed_dir).unwrap();
                         let dot_needed_dir = *dir_to_opposite.get(&source_needed_dir).unwrap();
-                        if inp[dot_r][dot_c] == '.' && !changed {
+                        if inp[dot_r][dot_c] == '.' {
                             // so now try resolving the dot
                             let possibs: Vec<_> = CHAR_ASSIGNMENTS
                                 .into_iter()
@@ -242,13 +247,13 @@ pub fn part2(inp: &Input) {
                                     if let Some(forced) = place_char(&inp, other_r, other_c) {
                                         inp[other_r][other_c] = forced;
                                         if follow_path(&inp, other_r, other_c) {
-                                            valid_possibs.push(possib);
+                                            valid_possibs.push((possib, other_r, other_c));
                                         }
                                         // then restore
                                         inp[other_r][other_c] = '.';
                                     } else {
                                         // doesn't force anything, so still a valid possibility
-                                        valid_possibs.push(possib);
+                                        valid_possibs.push((possib, other_r, other_c));
                                     }
                                     // undo changes
                                     inp[dot_r][dot_c] = '.';
@@ -256,15 +261,16 @@ pub fn part2(inp: &Input) {
                             }
                             if valid_possibs.len() == 1 {
                                 changed = true;
-                                inp[dot_r][dot_c] = valid_possibs[0];
+                                inp[dot_r][dot_c] = valid_possibs[0].0;
+                                let mut initial = VecDeque::new();
+                                initial.push_back((valid_possibs[0].1, valid_possibs[0].2));
+                                propagate_constraints(&mut inp, Some(initial));
                             }
                         }
                     }
                 }
             }
         }
-
-        propagate_constraints(&mut inp);
     }
 
     display_output(&inp);
