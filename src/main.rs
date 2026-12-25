@@ -1,5 +1,6 @@
 mod day1;
 mod day10;
+mod day11;
 mod day2;
 mod day3;
 mod day4;
@@ -11,7 +12,7 @@ mod day9;
 
 fn main() {
     let args: Vec<_> = std::env::args().collect();
-    let default = 10;
+    let default = 11;
     let chosen_day = if args.len() >= 2
         && let Ok(day) = args[1].parse()
     {
@@ -60,6 +61,9 @@ fn main() {
     } else if chosen_day == 10 {
         let inp = day10::parse_input();
         day10::part1(&inp);
+    } else if chosen_day == 11 {
+        let inp = day11::parse_input();
+        day11::part1(&inp);
     } else {
         panic!("bad day")
     }
